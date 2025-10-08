@@ -1,5 +1,5 @@
-selenium
-jdatetime
+selenium==4.36.0
+jdatetime==5.2.0
 beautifulsoup4==4.14.2
 persiantools==5.4.0
 requests==2.32.5
