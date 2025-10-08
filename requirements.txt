@@ -1,0 +1,6 @@
+selenium
+jdatetime
+beautifulsoup4==4.14.2
+persiantools==5.4.0
+requests==2.32.5
+webdriver-manager==4.0.2
