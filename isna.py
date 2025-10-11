@@ -187,8 +187,8 @@ from bs4 import BeautifulSoup
 
 BASE = "https://www.isna.ir"
 
-START_DATE = JalaliDate(1404, 5, 16)
-END_DATE = JalaliDate(1404, 5, 17)
+START_DATE = JalaliDate(1404, 4, 5)
+END_DATE = JalaliDate(1404, 7, 5)
 
 options = webdriver.ChromeOptions()
 options.add_argument('--headless')
