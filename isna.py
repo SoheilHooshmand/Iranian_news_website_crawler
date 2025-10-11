@@ -261,9 +261,11 @@ def normalize_published_jalali(text):
         h, m = hm[:2], hm[2:]
     try:
         gy, gm, gd = jalali_to_gregorian(year, month, day)
-        return f"{gy:04d}-{gm:02d}-{gd:02d} {h}:{m}:00"
+        gdate = f"{gy:04d}-{gm:02d}-{gd:02d} {h}:{m}:00"
+        return gdate, JalaliDate(year, month, day)
+        # return f"{gy:04d}-{gm:02d}-{gd:02d} {h}:{m}:00"
     except:
-        return text
+        return text, None
 
 
 with open("isna_archive_new1.csv", "w", newline="", encoding="utf-8") as f:
@@ -275,10 +277,13 @@ with open("isna_archive_new1.csv", "w", newline="", encoding="utf-8") as f:
         dy = current.day
         mn = current.month
         yr = current.year
+        stop_pagination = False
 
         print(f"\n📅 Crawling {yr}/{mn}/{dy}...")
 
         for page in range(1, 101):  # crawl 100 pages max
+            if stop_pagination:
+                break
             url = f"{BASE}/page/archive.xhtml?mn={mn}&wide=0&dy={dy}&ms=0&pi={page}&yr={yr}"
 
             print(f"   → Page {page}: {url}")
@@ -310,7 +315,11 @@ with open("isna_archive_new1.csv", "w", newline="", encoding="utf-8") as f:
                 summary = li.select_one("p")
                 summary = summary.get_text(strip=True) if summary else ""
                 time_tag = li.select_one("time a")
-                published = normalize_published_jalali(time_tag.get("title")) if time_tag else ""
+                published, published_jalali = normalize_published_jalali(time_tag.get("title")) if time_tag else ""
+                if published_jalali and published_jalali < current:
+                    print(f"      ⏹ Found article from {published_jalali} — stopping pagination for this day.")
+                    stop_pagination = True
+                    break
 
                 try:
                     driver.get(link)
