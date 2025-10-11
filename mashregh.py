@@ -15,7 +15,7 @@ END_DATE   = jdatetime.date(1404, 7, 9)   # تاریخ پایان (شمسی)
 driver = webdriver.Chrome()
 # driver.maximize_window()
 
-with open("mashregh_archive.csv", "w", newline="", encoding="utf-8") as f:
+with open("mashregh_archive1.csv", "w", newline="", encoding="utf-8") as f:
     writer = csv.writer(f)
     writer.writerow(["title", "published", "summary", "link", "body", "tags"])
 

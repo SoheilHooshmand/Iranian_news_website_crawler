@@ -10,30 +10,58 @@ from selenium.common.exceptions import TimeoutException
 from bs4 import BeautifulSoup
 from persiantools.jdatetime import JalaliDate
 from persiantools import digits
+from persiantools.jdatetime import JalaliDateTime
 
+
+#tir -> 97 mordad->99
 BASE = "https://www.ettelaat.com"
 
 START_DATE = JalaliDate(1404, 4, 7)
 END_DATE = JalaliDate(1404, 7, 7)
 
 options = webdriver.ChromeOptions()
-# options.add_argument("--headless")   # uncomment for headless run
+options.add_argument("--headless")   # uncomment for headless run
 driver = webdriver.Chrome(options=options)
 
 visited_links = set()
 
+
 def normalize_archive_datetime(text):
-    """Convert Persian archive datetime like '۱۴۰۴-۰۷-۰۷ ۰۸:۴۹' → '1404-07-07:08:49:00'"""
-    if not text:
+    """
+    Convert Persian datetime like '۱۴۰۴-۰۷-۰۷ ۰۸:۴۹' → Gregorian '2025-09-28 08:49:00'
+    Returns empty string if invalid.
+    """
+    if not text or not isinstance(text, str):
         return ""
+
+    # Convert Persian digits to English
     text = digits.fa_to_en(text.strip())
+
     try:
-        date_part, time_part = text.split()
-        y, m, d = date_part.split("-")
-        h, mm = time_part.split(":")
-        return f"{int(y):04d}-{int(m):02d}-{int(d):02d}:{int(h):02d}:{int(mm):02d}:00"
+        # Split into date and time parts
+        if " " in text:
+            date_part, time_part = text.split()
+        else:
+            # Handle cases with no space (rare)
+            date_part, time_part = text[:10], text[10:]
+
+        y, m, d = map(int, date_part.split("-"))
+
+        # Parse time (with or without seconds)
+        parts = time_part.split(":")
+        h = int(parts[0]) if len(parts) > 0 else 0
+        mm = int(parts[1]) if len(parts) > 1 else 0
+        ss = int(parts[2]) if len(parts) > 2 else 0
+
+        # Convert Jalali → Gregorian
+        g_date = JalaliDateTime(y, m, d, h, mm, ss).to_gregorian()
+
+        # Format to standard AD datetime string
+        return g_date.strftime("%Y-%m-%d %H:%M:%S")
+
     except Exception:
-        return text
+        return ""
+
 
 def extract_article_body(soup):
     """Extract article body text"""
@@ -78,7 +106,7 @@ def extract_article_title(soup, archive_title=""):
         return soup.title.string.strip()
     return archive_title
 
-csv_file = "ettelaat_archive.csv"
+csv_file = "ettelaat_archive_new.csv"
 with open(csv_file, "w", newline="", encoding="utf-8") as f:
     writer = csv.writer(f)
     writer.writerow(["title", "published", "summary", "link", "body", "tags"])
@@ -86,57 +114,58 @@ with open(csv_file, "w", newline="", encoding="utf-8") as f:
     current = START_DATE
     while current <= END_DATE:
         dy, mn, yr = current.day, current.month, current.year
-        archive_url = f"{BASE}/archive?pi=1&ms=0&dy={dy}&mn={mn}&yr={yr}"
-        print(f"\n=== Crawling date (Jalali) {yr}-{mn:02d}-{dy:02d}")
-        print(f" --> archive page: {archive_url}")
-
-        try:
-            driver.get(archive_url)
-            WebDriverWait(driver, 10).until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, "section#box228, section.box.list, ul"))
-            )
-        except TimeoutException:
-            print("    No archive items found (timeout).")
-            current += timedelta(days=1)
-            continue
-
-        soup = BeautifulSoup(driver.page_source, "html.parser")
-        items = soup.select("section#box228 ul li, section.box.list ul li, ul li")
-
-        print(f"    Found {len(items)} items")
-
-        for li in items:
-            a = li.select_one("h3 a, figure a, .desc h3 a, a[href*='/news/']")
-            if not a:
-                continue
-            link = urljoin(BASE, a.get("href"))
-            if link in visited_links:
-                continue
-            visited_links.add(link)
-
-            archive_title = a.get_text(strip=True)
-            summary_tag = li.select_one("p")
-            summary = summary_tag.get_text(strip=True) if summary_tag else ""
-            time_tag = li.select_one("time a, time")
-            published = normalize_archive_datetime(time_tag.get_text(strip=True)) if time_tag else ""
+        for pi in range(1, 5):
+            archive_url = f"{BASE}/archive?pi={pi}&ms=0&dy={dy}&mn={mn}&yr={yr}"
+            print(f"\n=== Crawling date (Jalali) {yr}-{mn:02d}-{dy:02d}")
+            print(f" --> archive page: {archive_url}")
 
             try:
-                driver.get(link)
+                driver.get(archive_url)
                 WebDriverWait(driver, 10).until(
-                    EC.presence_of_element_located((By.CSS_SELECTOR, "div.item-text, div.item-body, div.article-body, main"))
+                    EC.presence_of_element_located((By.CSS_SELECTOR, "section#box228, section.box.list, ul"))
                 )
-                inner = BeautifulSoup(driver.page_source, "html.parser")
-
-                article_title = extract_article_title(inner, archive_title)
-                body = extract_article_body(inner)
-                tags = extract_tags(inner)
-
-                writer.writerow([article_title, published, summary, link, body, tags])
-                print(f"      Saved: {article_title[:80]}")
-                time.sleep(0.6)
-            except Exception as e:
-                print(f"      Error fetching article {link}: {e}")
+            except TimeoutException:
+                print("    No archive items found (timeout).")
+                current += timedelta(days=1)
                 continue
+
+            soup = BeautifulSoup(driver.page_source, "html.parser")
+            items = soup.select("section#box228 ul li, section.box.list ul li, ul li")
+
+            print(f"    Found {len(items)} items")
+
+            for li in items:
+                a = li.select_one("h3 a, figure a, .desc h3 a, a[href*='/news/']")
+                if not a:
+                    continue
+                link = urljoin(BASE, a.get("href"))
+                if link in visited_links:
+                    continue
+                visited_links.add(link)
+
+                archive_title = a.get_text(strip=True)
+                summary_tag = li.select_one("p")
+                summary = summary_tag.get_text(strip=True) if summary_tag else ""
+                time_tag = li.select_one("time a, time")
+                published = normalize_archive_datetime(time_tag.get_text(strip=True)) if time_tag else ""
+
+                try:
+                    driver.get(link)
+                    WebDriverWait(driver, 10).until(
+                        EC.presence_of_element_located((By.CSS_SELECTOR, "div.item-text, div.item-body, div.article-body, main"))
+                    )
+                    inner = BeautifulSoup(driver.page_source, "html.parser")
+
+                    article_title = extract_article_title(inner, archive_title)
+                    body = extract_article_body(inner)
+                    tags = extract_tags(inner)
+
+                    writer.writerow([article_title, published, summary, link, body, tags])
+                    print(f"      Saved: {article_title[:80]}")
+                    time.sleep(0.6)
+                except Exception as e:
+                    print(f"      Error fetching article {link}: {e}")
+                    continue
 
         current += timedelta(days=1)
 

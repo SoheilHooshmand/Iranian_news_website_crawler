@@ -4,9 +4,10 @@ from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from bs4 import BeautifulSoup
 import requests
+import os
 
 # === CONFIG ===
-BASE_URL = "https://nournews.ir/fa/Search/?q=Text:%D8%A7%D8%B3%D8%AA|Service:allnews|Begin:1404-06-17|End:1404-07-16|&Page="
+BASE_URL = "https://nournews.ir/fa/Search/?q=Text:%D8%A7%D8%B3%D8%AA|Service:allnews|Begin:1404-04-16|End:1404-07-16|&Page="
 OUTPUT_FILE = "nournews_archive.csv"
 
 # === SELENIUM SETUP ===
@@ -17,10 +18,12 @@ options.add_argument("--no-sandbox")
 driver = webdriver.Chrome(options=options)
 
 # === CSV SETUP ===
+
 header = ["title", "published", "summary", "link", "body", "tags"]
-with open(OUTPUT_FILE, "w", newline="", encoding="utf-8-sig") as f:
-    writer = csv.writer(f)
-    writer.writerow(header)
+if not os.path.exists(OUTPUT_FILE):
+    with open(OUTPUT_FILE, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(header)
 
 def format_date(date_str):
     # Example: "چهارشنبه 1404/07/16 ساعت 09:44"

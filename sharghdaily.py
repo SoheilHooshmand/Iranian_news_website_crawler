@@ -11,8 +11,9 @@ import csv
 import os
 import time
 import json
+from datetime import datetime
 
-OUTPUT_FILE = "sharghdaily_archive.csv"
+OUTPUT_FILE = "sharghdaily_archive_new.csv"
 WAIT_TIME = 5
 LIMIT = 10  # number of articles per API request
 
@@ -37,6 +38,58 @@ def setup_driver():
     options.add_argument("--lang=fa")
     return webdriver.Chrome(service=Service(ChromeDriverManager().install()), options=options)
 
+# def extract_news_fields(driver, url):
+#     """Extract news data from article page."""
+#     try:
+#         driver.get(url)
+#         WebDriverWait(driver, WAIT_TIME).until(
+#             EC.presence_of_element_located((By.TAG_NAME, "body"))
+#         )
+#         time.sleep(1)
+#     except Exception as e:
+#         print(f"⚠️ Failed to open {url}: {e}")
+#         return None
+#
+#     def safe_text(selector, by=By.CSS_SELECTOR):
+#         try:
+#             return driver.find_element(by, selector).text.strip()
+#         except:
+#             return ""
+#
+#     # ✅ Keep these as before
+#     title = safe_text("h1", By.TAG_NAME)
+#     date_published = ""
+#     try:
+#         script = driver.find_element(By.CSS_SELECTOR, "script[type='application/ld+json']").get_attribute("innerText")
+#         data_json = json.loads(script)
+#         if isinstance(data_json, list):
+#             data_json = data_json[0]
+#         date_published = data_json.get("datePublished", "")
+#     except Exception as e:
+#         print(f"⚠️ Failed to parse JSON-LD for {url}: {e}")
+#
+#     # ✅ Update summary
+#     # In your provided HTML, summary is inside:  <p class="lead">...</p>
+#     summary = safe_text("p.lead")
+#
+#     # ✅ Update body
+#     # The article paragraphs are under: <div id="echo_detail"> ... <p> ... </p> ... </div>
+#     paragraphs = driver.find_elements(By.CSS_SELECTOR, "#echo_detail p")
+#     body = "\n".join([p.text.strip() for p in paragraphs if p.text.strip()])
+#
+#     # ✅ Update tags
+#     # Tags are inside: <div class="article_tag"> <a>...</a> <a>...</a> </div>
+#     tags_elements = driver.find_elements(By.CSS_SELECTOR, ".article_tag a")
+#     tags = ", ".join([t.text.strip() for t in tags_elements if t.text.strip()])
+#
+#     return {
+#         "title": title,
+#         "published": date_published,
+#         "summary": summary,
+#         "link": url,
+#         "body": body,
+#         "tags": tags,
+#     }
 def extract_news_fields(driver, url):
     """Extract news data from article page."""
     try:
@@ -55,29 +108,40 @@ def extract_news_fields(driver, url):
         except:
             return ""
 
-    # ✅ Keep these as before
+    # ✅ Title
     title = safe_text("h1", By.TAG_NAME)
+
+    # ✅ Date published
     date_published = ""
     try:
-        script = driver.find_element(By.CSS_SELECTOR, "script[type='application/ld+json']").get_attribute("innerText")
+        script = driver.find_element(
+            By.CSS_SELECTOR, "script[type='application/ld+json']"
+        ).get_attribute("innerText")
         data_json = json.loads(script)
         if isinstance(data_json, list):
             data_json = data_json[0]
         date_published = data_json.get("datePublished", "")
+
+        # --- Convert ISO format → "YYYY-MM-DD HH:MM:SS"
+        if date_published:
+            try:
+                # Handles formats like "2025-10-07T06:00:00Z" or "2025-10-07T06:00:00+00:00"
+                dt = datetime.fromisoformat(date_published.replace("Z", "+00:00"))
+                date_published = dt.strftime("%Y-%m-%d %H:%M:%S")
+            except Exception:
+                # fallback for unexpected formats
+                date_published = date_published.replace("T", " ").replace("Z", "")
     except Exception as e:
         print(f"⚠️ Failed to parse JSON-LD for {url}: {e}")
 
-    # ✅ Update summary
-    # In your provided HTML, summary is inside:  <p class="lead">...</p>
+    # ✅ Summary
     summary = safe_text("p.lead")
 
-    # ✅ Update body
-    # The article paragraphs are under: <div id="echo_detail"> ... <p> ... </p> ... </div>
+    # ✅ Body
     paragraphs = driver.find_elements(By.CSS_SELECTOR, "#echo_detail p")
     body = "\n".join([p.text.strip() for p in paragraphs if p.text.strip()])
 
-    # ✅ Update tags
-    # Tags are inside: <div class="article_tag"> <a>...</a> <a>...</a> </div>
+    # ✅ Tags
     tags_elements = driver.find_elements(By.CSS_SELECTOR, ".article_tag a")
     tags = ", ".join([t.text.strip() for t in tags_elements if t.text.strip()])
 
@@ -89,7 +153,6 @@ def extract_news_fields(driver, url):
         "body": body,
         "tags": tags,
     }
-
 
 def crawl_shargh_news(date_start="1404-4-15", date_end="1404-7-15"):
     """Crawl ILNA news and save each article immediately."""
@@ -108,7 +171,7 @@ def crawl_shargh_news(date_start="1404-4-15", date_end="1404-7-15"):
     while True:
         url = "https://www.sharghdaily.com/newsstudios/searchajax"
         body = {
-            "categories": ['219', '12', '14', '70', '232', '231', '298', '287'],
+            "categories": [],
             "dateEnd": date_end,
             "dateStart": date_start,
             "limit": str(LIMIT),

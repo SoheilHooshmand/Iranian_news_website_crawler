@@ -5,13 +5,15 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
+from datetime import date, timedelta, datetime
+import jdatetime
 
 # ------------------- Config -------------------
 BASE_URL = "https://www.hamshahrionline.ir/archive"
-OUTPUT_FILE = "hamshahri_archive.csv"
+OUTPUT_FILE = "hamshahri_archive_new2.csv"
 
-FROM_DATE = (1404, 4, 9)   # year, month, day
-TO_DATE   = (1404, 7, 9)   # year, month, day
+FROM_DATE = (1404, 6, 31)   # year, month, day
+TO_DATE   = (1404, 7, 1)   # year, month, day
 
 # ------------------- Setup Selenium -------------------
 options = webdriver.ChromeOptions()
@@ -32,14 +34,13 @@ with open(OUTPUT_FILE, "w", newline="", encoding="utf-8") as f:
     writer.writerow(["title", "published", "summary", "link", "body", "tags"])
 
     # Loop through days
-    from datetime import date, timedelta
 
-    def jalali_to_days(y, m, d):
-        # Simple incrementer in Jalali: naive, assumes month = 31 max
-        return date(y, m, d)  # Replace with proper Jalali if needed
+    # def jalali_to_days(y, m, d):
+    #     # Simple incrementer in Jalali: naive, assumes month = 31 max
+    #     return date(y, m, d)  # Replace with proper Jalali if needed
 
-    start = jalali_to_days(*FROM_DATE)
-    end = jalali_to_days(*TO_DATE)
+    start = jdatetime.date(*FROM_DATE)
+    end = jdatetime.date(*TO_DATE)
     delta = timedelta(days=1)
 
     while start <= end:
@@ -91,6 +92,11 @@ with open(OUTPUT_FILE, "w", newline="", encoding="utf-8") as f:
                             "meta[itemprop='datePublished'][property='article:published_time']"
                         )
                         published = meta_published.get_attribute("content").strip()
+                        if published:
+                            if published.endswith('Z'):
+                                published = published[:-1] + '+00:00'
+                            dt = datetime.fromisoformat(published)
+                            published = dt.strftime("%Y-%m-%d %H:%M:%S")
                     except NoSuchElementException:
                         # Fallback: try <time> tag
                         try:
